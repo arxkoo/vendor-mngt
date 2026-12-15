@@ -1,7 +1,7 @@
 import type { CollectionKey, Rec } from "./schema";
 import { todayISO } from "./format";
 
-const CLOSED = new Set(["Done", "Paid", "Installed", "Delivered", "Fixed", "Verified", "Approved", "Rejected", "Not selected"]);
+const CLOSED = new Set(["Done", "Paid", "Installed", "Delivered", "Moved", "Fixed", "Verified", "Approved", "Rejected", "Not selected"]);
 
 export function asArray(v: unknown): string[] {
   if (Array.isArray(v)) return v.map(String);

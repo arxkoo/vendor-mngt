@@ -45,7 +45,7 @@ export default function Overview({
   const progress = jobs.length ? Math.round(jobs.reduce((s, j) => s + (j.status === "Done" ? 100 : num(j.progress)), 0) / jobs.length) : 0;
   const openSnags = data.snags.filter((s) => s.status === "Open" || s.status === "In progress").length;
   const pendingQuotes = data.quotations.filter((q) => q.status === "Pending" || q.status === "Under review").length;
-  const itemsWaiting = data.purchases.filter((p) => p.status === "To order" || p.status === "Ordered").length;
+  const itemsWaiting = data.purchases.filter((p) => p.status === "To order" || p.status === "Ordered" || p.status === "To move").length;
 
   const activeVendors = data.vendors.filter((v) => !asArray(v.status).includes("Cancelled"));
   const waitingVendors = data.vendors.filter((v) => vendorWaiting(v).length > 0);
@@ -143,7 +143,7 @@ export default function Overview({
       <div className="stats">
         <button onClick={() => go("quotations")}><strong>{pendingQuotes}</strong> quotes to decide</button>
         <button onClick={() => go("snags")}><strong>{openSnags}</strong> open snags</button>
-        <button onClick={() => go("purchases")}><strong>{itemsWaiting}</strong> items to order / arrive</button>
+        <button onClick={() => go("purchases")}><strong>{itemsWaiting}</strong> items to order, arrive or move</button>
         <button onClick={() => go("vendors")}><strong>{waitingVendors.length}</strong> of {activeVendors.length} vendors waiting on something</button>
         <button onClick={() => setEditing((e) => !e)} className="settings-btn">⚙ Budget & dates</button>
       </div>
