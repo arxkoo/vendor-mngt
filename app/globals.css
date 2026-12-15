@@ -313,3 +313,4 @@ th.dot-col, td.dot-col { text-align: center; width: 80px; }
   .table-wrap tfoot td:empty { display: none; }
   .table-wrap tfoot td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 600; }
 }
+td.title-col { min-width: 220px; }

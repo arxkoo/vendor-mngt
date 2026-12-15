@@ -260,7 +260,7 @@ export default function DataTable({
                 return (
                   <tr key={r.id} onClick={() => setEditing(r)} className={[overdue ? "overdue" : "", closed ? "dim" : ""].join(" ")}>
                     {tableFields.map((f, i) => (
-                      <td key={f.key} data-label={f.tableLabel ?? f.label} className={NUMERIC.includes(f.type) ? "num" : i === 0 ? "first" : f.type === "multi" ? "wide-cell" : f.key === "priority" && col.priorityDot ? "dot-col" : ""}>
+                      <td key={f.key} data-label={f.tableLabel ?? f.label} className={NUMERIC.includes(f.type) ? "num" : i === 0 ? "first" : f.type === "multi" ? "wide-cell" : f.key === "priority" && col.priorityDot ? "dot-col" : f.key === col.titleField ? "title-col" : ""}>
                         {renderCell(f, r, overdue)}
                         {i === 0 && subtitle && r[subtitle.key] ? <div className="subtitle">{cellText(subtitle, r[subtitle.key])}</div> : null}
                       </td>
