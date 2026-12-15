@@ -1,0 +1,64 @@
+# New Office Tracker
+
+A small web app for tracking the new office setup: vendors, jobs, quotations, payments, purchases, snags and milestones. Partners open the shared link, type the team passcode, and everyone sees the same live data.
+
+Built with Next.js 16. Data is saved in Upstash Redis, which you add from inside your Vercel project.
+
+## What's in it
+
+| Page | What it tracks |
+| --- | --- |
+| **Overview** | Overall progress, days to move-in, budget left, paid vs owed, what's overdue or due within 14 days, jobs by status, committed spend by category, milestones and recent activity |
+| **Jobs & Tasks** | Job, area, category, vendor, ARx PIC, dates, status, progress %, priority, notes. Overdue jobs are flagged in red |
+| **Vendors** | Company, trade/role, contact person, phone, email, status, SSM no., address |
+| **Quotations** | Quote no, vendor, scope, category, amount, validity, status. *Approved* quotes count as committed spend |
+| **Payments** | Deposit / progress / final / retention payments, invoice no, due and paid dates |
+| **Purchases** | Furniture, IT, appliances and so on, with qty × unit price = total, supplier, ETA and status |
+| **Snags** | Defects found during handover, with area, responsible vendor, priority and status |
+| **Milestones** | Key dates. A suggested list of 12 can be loaded with one click |
+
+Each list has search, status filters, column sorting, a running total and **Export CSV**. Each change records who made it (from the name each person sets) and when. The app reloads data every 30 seconds and whenever someone comes back to the tab, so partners see each other's edits.
+
+## Deploy to Vercel (about 5 minutes)
+
+1. **Put the code on GitHub.** Create a new private repo and push this folder to it:
+   ```bash
+   git init && git add . && git commit -m "New office tracker"
+   git remote add origin https://github.com/<you>/new-office-tracker.git
+   git push -u origin main
+   ```
+2. **Import the repo in Vercel.** Go to vercel.com → **Add New… → Project**, pick the repo and click **Deploy**. The defaults are fine. The first deploy works, but shows a "No database connected" banner.
+3. **Add the database.** In the project, open **Storage → Create Database → Upstash for Redis** (the free plan is plenty), then connect it to this project. Vercel adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` for you.
+4. **Set the passcode.** Open **Settings → Environment Variables** and add:
+   - `APP_PASSCODE`: the passcode your partners will type
+   - `AUTH_SECRET` (optional, recommended): any long random string
+5. **Redeploy.** Go to **Deployments → ⋯ → Redeploy**.
+6. **Share it.** Send partners the URL (or use **Copy share link** in the sidebar) together with the passcode.
+
+Alternatively, run `npx vercel` from this folder, then do steps 3–5 in the dashboard.
+
+### Custom domain
+In **Settings → Domains** you can add something like `office.arxmedia.co`.
+
+## Run locally
+
+```bash
+npm install
+cp .env.example .env.local   # set APP_PASSCODE; add the KV_* values to use the real database
+npm run dev
+```
+Without the `KV_*` values, data is kept in memory and lost on restart. Without `APP_PASSCODE`, the app is open with no login, which is only meant for local testing.
+
+## Security notes
+- Everyone with the passcode can view, edit and delete. To remove someone's access, change `APP_PASSCODE` and redeploy. This signs everyone out.
+- The login cookie is httpOnly and lasts 90 days.
+- Pages are marked `noindex`, so search engines won't list them.
+
+## Changing the lists
+All lists, fields and dropdown options are defined in `lib/schema.ts`. For example, to add a trade, edit `TRADES`; to add a field, add one line to that list's `fields`. The table, form and CSV export pick up the change automatically.
+
+## Data layout (Redis)
+- `office:<list>`: one hash per list, where each field is a record id and each value is JSON
+- `office:settings`: budget, move-in date and office name
+
+To run a second tracker on the same database, set `DATA_PREFIX` (for example `branch2`).
