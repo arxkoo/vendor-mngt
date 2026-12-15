@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { SUGGESTED_MILESTONES, type Collection, type Field, type Rec } from "@/lib/schema";
+import { SUGGESTED_MILESTONES, type Collection, type Field, type FileRef, type Rec } from "@/lib/schema";
+import { SEED_VENDORS } from "@/lib/seed-vendors";
 import { fmtDate, fmtMoney, timeAgo } from "@/lib/format";
-import { isOverdue, num } from "@/lib/logic";
+import { asArray, isClosed, isOverdue, num, whatsappLink } from "@/lib/logic";
 import type { Actions, DataMap, Run } from "./Tracker";
 import Pill from "./Pill";
 import RecordModal from "./RecordModal";
@@ -19,21 +20,35 @@ export function cellText(f: Field | { type: string }, v: unknown): string {
       return fmtDate(v);
     case "percent":
       return `${num(v)}%`;
+    case "multi":
+      return asArray(v).join(", ");
+    case "files":
+      return Array.isArray(v) ? (v as FileRef[]).map((x) => x.name).join(", ") : "";
     default:
       return String(v);
   }
 }
+
+export function fileHref(f: FileRef, download = false) {
+  return `/api/file?p=${encodeURIComponent(f.pathname)}&name=${encodeURIComponent(f.name)}${download ? "&download=1" : ""}`;
+}
+
+const NUMERIC = ["money", "number", "percent"];
 
 export default function DataTable({
   col,
   data,
   actions,
   run,
+  filesEnabled,
+  name,
 }: {
   col: Collection;
   data: DataMap;
   actions: Actions;
   run: Run;
+  filesEnabled: boolean;
+  name: string;
 }) {
   const rows = data[col.key];
   const [q, setQ] = useState("");
@@ -43,33 +58,39 @@ export default function DataTable({
   const [seeding, setSeeding] = useState(false);
 
   const tableFields = col.fields.filter((f) => !f.hideInTable && f.type !== "textarea");
-  const statusOptions = col.statusField ? col.fields.find((f) => f.key === col.statusField)?.options ?? [] : [];
+  const statusField = col.statusField ? col.fields.find((f) => f.key === col.statusField) : undefined;
+  const statusOptions = statusField?.options ?? [];
   const money = col.fields.find((f) => f.type === "money" && f.key === "amount");
+
+  const hasStatus = (r: Rec, s: string) => asArray(r[col.statusField!]).includes(s);
 
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase();
     let out = rows.filter((r) => {
-      if (status && r[col.statusField!] !== status) return false;
+      if (status && !hasStatus(r, status)) return false;
       if (!needle) return true;
-      return col.fields.some((f) => String(r[f.key] ?? "").toLowerCase().includes(needle));
+      return col.fields.some((f) => cellText(f, r[f.key]).toLowerCase().includes(needle));
     });
     if (sort) {
       const comp = col.computed?.find((c) => c.key === sort.key);
       const field = col.fields.find((f) => f.key === sort.key);
-      const numeric = comp || (field && ["money", "number", "percent"].includes(field.type));
+      const numeric = comp || (field && NUMERIC.includes(field.type));
+      const prio = sort.key === "priority" ? { High: 0, Medium: 1, Low: 2 } as Record<string, number> : null;
+      const val = (r: Rec) => (comp ? comp.fn(r) : field ? (field.type === "multi" || field.type === "files" ? cellText(field, r[sort.key]) : r[sort.key]) : null);
       out = [...out].sort((a, b) => {
-        const av = comp ? comp.fn(a) : a[sort.key];
-        const bv = comp ? comp.fn(b) : b[sort.key];
+        const av = val(a), bv = val(b);
         const ae = av === null || av === undefined || av === "";
         const be = bv === null || bv === undefined || bv === "";
         if (ae && be) return 0;
         if (ae) return 1; // blanks last
         if (be) return -1;
+        if (prio) return ((prio[String(av)] ?? 9) - (prio[String(bv)] ?? 9)) * sort.dir;
         if (numeric) return (num(av) - num(bv)) * sort.dir;
         return String(av).localeCompare(String(bv)) * sort.dir;
       });
     }
     return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, q, status, sort, col]);
 
   function toggleSort(key: string) {
@@ -78,7 +99,7 @@ export default function DataTable({
 
   function exportCsv() {
     const cols = [
-      ...col.fields.map((f) => ({ label: f.label, get: (r: Rec) => (f.type === "money" || f.type === "number" || f.type === "percent" ? r[f.key] ?? "" : cellText(f, r[f.key])) })),
+      ...col.fields.map((f) => ({ label: f.label, get: (r: Rec) => (NUMERIC.includes(f.type) ? r[f.key] ?? "" : cellText(f, r[f.key])) })),
       ...(col.computed ?? []).map((c) => ({ label: c.label, get: (r: Rec) => c.fn(r) ?? "" })),
       { label: "Last updated", get: (r: Rec) => r.updatedAt },
       { label: "Updated by", get: (r: Rec) => r.updatedBy ?? "" },
@@ -96,10 +117,10 @@ export default function DataTable({
     URL.revokeObjectURL(a.href);
   }
 
-  async function seedMilestones() {
+  async function seed(items: Record<string, unknown>[]) {
     setSeeding(true);
-    for (const title of SUGGESTED_MILESTONES) {
-      const ok = await run(() => actions.create("milestones", { title, status: "Not started" }));
+    for (const item of items) {
+      const ok = await run(() => actions.create(col.key, item));
       if (!ok) break;
     }
     setSeeding(false);
@@ -109,38 +130,91 @@ export default function DataTable({
   const purchaseSum = col.key === "purchases" ? visible.reduce((s, r) => s + (col.computed![0].fn(r) ?? 0), 0) : null;
   const total = sumVisible ?? purchaseSum;
 
+  // With a long status list, only show chips that are in use.
+  const chipOptions = statusOptions.length > 6 ? statusOptions.filter((s) => rows.some((r) => hasStatus(r, s))) : statusOptions;
+
+  function renderCell(f: Field, r: Rec, overdue: boolean) {
+    const v = r[f.key];
+    if (f.type === "multi") {
+      const arr = asArray(v);
+      return arr.length ? <span className="pills">{arr.map((x) => <Pill key={x} value={x} />)}</span> : null;
+    }
+    if (f.type === "select" && (f.key === col.statusField || f.key === "priority" || f.key === "stage")) return <Pill value={v} />;
+    if (f.type === "files") {
+      const files = Array.isArray(v) ? (v as FileRef[]) : [];
+      if (!files.length) return <span className="muted small">—</span>;
+      if (files.length === 1)
+        return (
+          <a className="file-chip" href={fileHref(files[0])} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title={files[0].name}>
+            📎 {files[0].name}
+          </a>
+        );
+      return <span className="file-chip">📎 {files.length} files</span>;
+    }
+    if (f.type === "percent") {
+      if (v === null || v === undefined) return "";
+      return (
+        <span className="bar-cell">
+          <span className="bar"><span style={{ width: `${num(v)}%` }} /></span>
+          {num(v)}%
+        </span>
+      );
+    }
+    if (f.type === "email" && v)
+      return <a href={`mailto:${v}`} onClick={(e) => e.stopPropagation()}>{String(v)}</a>;
+    if (f.type === "phone" && v) {
+      const wa = whatsappLink(v);
+      return (
+        <span className="phone">
+          <a href={`tel:${String(v).replace(/\s/g, "")}`} onClick={(e) => e.stopPropagation()}>{String(v)}</a>
+          {wa && (
+            <a className="wa" href={wa} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title="WhatsApp">
+              WA
+            </a>
+          )}
+        </span>
+      );
+    }
+    if (f.type === "date" && overdue && f.key === "due") return <span className="late">{cellText(f, v)} · overdue</span>;
+    return cellText(f, v);
+  }
+
+  const colCount = tableFields.length + (col.computed?.length ?? 0) + 1;
+
   return (
     <section>
       <div className="toolbar">
         <input className="search" placeholder={`Search ${col.label.toLowerCase()}…`} value={q} onChange={(e) => setQ(e.target.value)} />
-        {statusOptions.length > 0 && (
-          <div className="chips">
-            <button className={!status ? "chip on" : "chip"} onClick={() => setStatus("")}>
-              All <em>{rows.length}</em>
-            </button>
-            {statusOptions.map((s) => {
-              const n = rows.filter((r) => r[col.statusField!] === s).length;
-              return (
-                <button key={s} className={status === s ? "chip on" : "chip"} onClick={() => setStatus(status === s ? "" : s)}>
-                  {s} <em>{n}</em>
-                </button>
-              );
-            })}
-          </div>
-        )}
         <div className="toolbar-right">
           <button className="btn ghost" onClick={exportCsv} disabled={!visible.length}>Export CSV</button>
           <button className="btn primary" onClick={() => setEditing("new")}>+ Add {col.singular}</button>
         </div>
       </div>
+      {chipOptions.length > 0 && rows.length > 0 && (
+        <div className="chips">
+          <button className={!status ? "chip on" : "chip"} onClick={() => setStatus("")}>
+            All <em>{rows.length}</em>
+          </button>
+          {chipOptions.map((s) => (
+            <button key={s} className={status === s ? "chip on" : "chip"} onClick={() => setStatus(status === s ? "" : s)}>
+              {s} <em>{rows.filter((r) => hasStatus(r, s)).length}</em>
+            </button>
+          ))}
+        </div>
+      )}
 
       {rows.length === 0 ? (
         <div className="empty">
           <div className="empty-icon">{col.icon}</div>
           <p>No {col.label.toLowerCase()} yet.</p>
           <button className="btn primary" onClick={() => setEditing("new")}>+ Add the first {col.singular.toLowerCase()}</button>
+          {col.key === "vendors" && (
+            <button className="btn ghost" onClick={() => seed(SEED_VENDORS)} disabled={seeding}>
+              {seeding ? "Importing…" : `Import the ${SEED_VENDORS.length} vendors from your list`}
+            </button>
+          )}
           {col.key === "milestones" && (
-            <button className="btn ghost" onClick={seedMilestones} disabled={seeding}>
+            <button className="btn ghost" onClick={() => seed(SUGGESTED_MILESTONES.map((title) => ({ title, status: "Not started" })))} disabled={seeding}>
               {seeding ? "Adding…" : `Add ${SUGGESTED_MILESTONES.length} suggested milestones`}
             </button>
           )}
@@ -151,7 +225,7 @@ export default function DataTable({
             <thead>
               <tr>
                 {tableFields.map((f) => (
-                  <th key={f.key} onClick={() => toggleSort(f.key)} className={["money", "number", "percent"].includes(f.type) ? "num" : ""}>
+                  <th key={f.key} onClick={() => toggleSort(f.key)} className={NUMERIC.includes(f.type) ? "num" : ""}>
                     {f.label}
                     {sort?.key === f.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
                   </th>
@@ -168,34 +242,18 @@ export default function DataTable({
             <tbody>
               {visible.map((r) => {
                 const overdue = isOverdue(col.key, r);
+                const closed = col.key === "vendors" && asArray(r.status).includes("Cancelled");
                 return (
-                  <tr key={r.id} onClick={() => setEditing(r)} className={overdue ? "overdue" : ""}>
+                  <tr key={r.id} onClick={() => setEditing(r)} className={[overdue ? "overdue" : "", closed ? "dim" : ""].join(" ")}>
                     {tableFields.map((f, i) => (
-                      <td key={f.key} className={["money", "number", "percent"].includes(f.type) ? "num" : i === 0 ? "first" : ""}>
-                        {f.type === "select" && (f.key === col.statusField || f.key === "priority" || f.key === "stage") ? (
-                          <Pill value={r[f.key]} />
-                        ) : f.type === "percent" ? (
-                          r[f.key] === null || r[f.key] === undefined ? "" : (
-                            <span className="bar-cell">
-                              <span className="bar"><span style={{ width: `${num(r[f.key])}%` }} /></span>
-                              {num(r[f.key])}%
-                            </span>
-                          )
-                        ) : f.type === "email" && r[f.key] ? (
-                          <a href={`mailto:${r[f.key]}`} onClick={(e) => e.stopPropagation()}>{String(r[f.key])}</a>
-                        ) : f.type === "phone" && r[f.key] ? (
-                          <a href={`tel:${String(r[f.key]).replace(/\s/g, "")}`} onClick={(e) => e.stopPropagation()}>{String(r[f.key])}</a>
-                        ) : f.type === "date" && overdue && f.key === "due" ? (
-                          <span className="late">{cellText(f, r[f.key])} · overdue</span>
-                        ) : (
-                          cellText(f, r[f.key])
-                        )}
+                      <td key={f.key} data-label={f.label} className={NUMERIC.includes(f.type) ? "num" : i === 0 ? "first" : f.type === "multi" ? "wide-cell" : ""}>
+                        {renderCell(f, r, overdue)}
                       </td>
                     ))}
                     {col.computed?.map((c) => (
-                      <td key={c.key} className="num strong">{cellText(c, c.fn(r))}</td>
+                      <td key={c.key} data-label={c.label} className="num strong">{cellText(c, c.fn(r))}</td>
                     ))}
-                    <td className="muted small nowrap" title={r.updatedAt}>
+                    <td className="muted small nowrap updated" data-label="Updated" title={r.updatedAt}>
                       {timeAgo(r.updatedAt)}
                       {r.updatedBy ? ` · ${r.updatedBy}` : ""}
                     </td>
@@ -204,16 +262,14 @@ export default function DataTable({
               })}
               {visible.length === 0 && (
                 <tr>
-                  <td colSpan={tableFields.length + (col.computed?.length ?? 0) + 1} className="muted center">
-                    Nothing matches this search or filter.
-                  </td>
+                  <td colSpan={colCount} className="muted center">Nothing matches this search or filter.</td>
                 </tr>
               )}
             </tbody>
             {total !== null && visible.length > 0 && (
               <tfoot>
                 <tr>
-                  <td colSpan={tableFields.length + (col.computed?.length ?? 0) + 1}>
+                  <td colSpan={colCount}>
                     {visible.length} shown · Total <strong>{fmtMoney(total)}</strong>
                   </td>
                 </tr>
@@ -228,6 +284,8 @@ export default function DataTable({
           col={col}
           record={editing === "new" ? null : editing}
           data={data}
+          filesEnabled={filesEnabled}
+          name={name}
           onClose={() => setEditing(null)}
           onSave={async (values) => {
             const ok =
@@ -249,3 +307,6 @@ export default function DataTable({
     </section>
   );
 }
+
+// isClosed is re-exported for convenience in other views
+export { isClosed };

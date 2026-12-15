@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCollection } from "@/lib/schema";
 import { deleteRecord, getRecord, saveRecord } from "@/lib/db";
-import { cleanInput, cleanName, missingRequired } from "@/lib/validate";
+import { cleanInput, cleanName, filesOf, missingRequired } from "@/lib/validate";
+import { deleteFiles } from "@/lib/blob";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,11 @@ export async function PUT(req: Request, ctx: Ctx) {
   if (err) return NextResponse.json({ error: err }, { status: 400 });
 
   await saveRecord(col.key, rec);
+
+  // Remove files that were taken off this entry.
+  const kept = new Set(filesOf(col, rec));
+  await deleteFiles(filesOf(col, existing).filter((p) => !kept.has(p)));
+
   return NextResponse.json({ record: rec });
 }
 
@@ -34,6 +40,8 @@ export async function DELETE(_req: Request, ctx: Ctx) {
   const { collection, id } = await ctx.params;
   const col = getCollection(collection);
   if (!col) return NextResponse.json({ error: "Unknown list" }, { status: 404 });
+  const existing = await getRecord(col.key, id);
   await deleteRecord(col.key, id);
+  await deleteFiles(filesOf(col, existing));
   return NextResponse.json({ ok: true });
 }

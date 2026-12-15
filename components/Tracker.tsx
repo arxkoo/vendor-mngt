@@ -30,6 +30,7 @@ export default function Tracker() {
   const [settings, setSettings] = useState<Settings>({});
   const [loaded, setLoaded] = useState(false);
   const [usingMemory, setUsingMemory] = useState(false);
+  const [filesEnabled, setFilesEnabled] = useState(false);
   const [view, setView] = useState<View>("overview");
   const [name, setName] = useState("");
   const [toast, setToast] = useState<{ msg: string; kind: "ok" | "err" } | null>(null);
@@ -46,11 +47,12 @@ export default function Tracker() {
     try {
       const [lists, s] = await Promise.all([
         Promise.all(COLLECTION_KEYS.map((k) => api<{ records: Rec[] }>(`/api/data/${k}`).then((r) => [k, r.records] as const))),
-        api<{ settings: Settings; usingMemory: boolean }>("/api/settings"),
+        api<{ settings: Settings; usingMemory: boolean; filesEnabled: boolean }>("/api/settings"),
       ]);
       setData(Object.fromEntries(lists) as unknown as DataMap);
       setSettings(s.settings);
       setUsingMemory(s.usingMemory);
+      setFilesEnabled(s.filesEnabled);
       setLoaded(true);
     } catch (e) {
       notify((e as Error).message, "err");
@@ -218,7 +220,7 @@ export default function Tracker() {
         {!loaded ? (
           <div className="loading">Loading…</div>
         ) : current ? (
-          <DataTable key={current.key} col={current} data={data} actions={actions} run={runAction} />
+          <DataTable key={current.key} col={current} data={data} actions={actions} run={runAction} filesEnabled={filesEnabled} name={name} />
         ) : (
           <Overview data={data} settings={settings} actions={actions} run={runAction} go={go} />
         )}

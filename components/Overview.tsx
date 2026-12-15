@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { COLLECTIONS, type CollectionKey, type Rec, type Settings } from "@/lib/schema";
 import { daysBetween, fmtDate, fmtMoney, fmtMoneyShort, timeAgo, todayISO } from "@/lib/format";
-import { dueField, isClosed, isOverdue, num, purchaseTotal } from "@/lib/logic";
+import { asArray, dueField, isClosed, isOverdue, num, purchaseTotal, vendorWaiting } from "@/lib/logic";
 import type { Actions, DataMap, Run } from "./Tracker";
 import Pill from "./Pill";
 
@@ -46,6 +46,13 @@ export default function Overview({
   const openSnags = data.snags.filter((s) => s.status === "Open" || s.status === "In progress").length;
   const pendingQuotes = data.quotations.filter((q) => q.status === "Pending" || q.status === "Under review").length;
   const itemsWaiting = data.purchases.filter((p) => p.status === "To order" || p.status === "Ordered").length;
+
+  const activeVendors = data.vendors.filter((v) => !asArray(v.status).includes("Cancelled"));
+  const waitingVendors = data.vendors.filter((v) => vendorWaiting(v).length > 0);
+  const prioRank: Record<string, number> = { High: 0, Medium: 1, Low: 2 };
+  const urgentVendors = waitingVendors
+    .filter((v) => v.priority === "High" || v.priority === "Medium")
+    .sort((a, b) => (prioRank[String(a.priority)] ?? 9) - (prioRank[String(b.priority)] ?? 9));
 
   const daysToMoveIn = settings.moveInDate ? daysBetween(today, settings.moveInDate) : null;
 
@@ -137,7 +144,7 @@ export default function Overview({
         <button onClick={() => go("quotations")}><strong>{pendingQuotes}</strong> quotes to decide</button>
         <button onClick={() => go("snags")}><strong>{openSnags}</strong> open snags</button>
         <button onClick={() => go("purchases")}><strong>{itemsWaiting}</strong> items to order / arrive</button>
-        <button onClick={() => go("vendors")}><strong>{data.vendors.filter((v) => v.status === "Engaged").length}</strong> vendors engaged</button>
+        <button onClick={() => go("vendors")}><strong>{waitingVendors.length}</strong> of {activeVendors.length} vendors waiting on something</button>
         <button onClick={() => setEditing((e) => !e)} className="settings-btn">⚙ Budget & dates</button>
       </div>
 
@@ -166,12 +173,21 @@ export default function Overview({
         <div className="panel">
           <div className="panel-head">
             <h3>Needs attention</h3>
-            <span className="muted small">overdue & due in 14 days</span>
+            <span className="muted small">priority vendors, overdue & due in 14 days</span>
           </div>
-          {attention.length === 0 ? (
+          {attention.length === 0 && urgentVendors.length === 0 ? (
             <p className="muted">Nothing due in the next two weeks.</p>
           ) : (
             <ul className="list">
+              {urgentVendors.slice(0, 6).map((v) => (
+                <li key={"v" + v.id} onClick={() => go("vendors")}>
+                  <Pill value={v.priority} />
+                  <span className="grow">
+                    {String(v.company)}
+                    <span className="muted"> · {vendorWaiting(v).join(", ")}</span>
+                  </span>
+                </li>
+              ))}
               {attention.slice(0, 10).map(({ c, r, date, overdue }) => (
                 <li key={c + r.id} onClick={() => go(c)}>
                   <span className="tag">{COLLECTIONS.find((x) => x.key === c)!.singular}</span>
@@ -262,7 +278,7 @@ export default function Overview({
               <li key={col.key + r.id} onClick={() => go(col.key)}>
                 <span className="tag">{col.icon} {col.singular}</span>
                 <span className="grow">{titleOf(col.key, r)}</span>
-                {col.statusField && <Pill value={r[col.statusField]} />}
+                {col.statusField && asArray(r[col.statusField]).slice(-1).map((x) => <Pill key={x} value={x} />)}
                 <span className="muted small nowrap">{timeAgo(r.updatedAt)}{r.updatedBy ? ` · ${r.updatedBy}` : ""}</span>
               </li>
             ))}
