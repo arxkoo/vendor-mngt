@@ -37,6 +37,8 @@ export interface Field {
   required?: boolean;
   /** Hide from the table (still in the form and CSV). */
   hideInTable?: boolean;
+  /** Column heading in the table, when it should differ from the form label. */
+  tableLabel?: string;
 }
 
 export interface Rec {
@@ -68,6 +70,8 @@ export interface Collection {
   hideUpdated?: boolean;
   /** Show priority as a coloured dot instead of a pill. */
   priorityDot?: boolean;
+  /** Show file fields in the table as "Uploaded (n)" / "None" instead of file names. */
+  filesAsStatus?: boolean;
   fields: Field[];
   computed?: Computed[];
 }
@@ -226,6 +230,7 @@ export const COLLECTIONS: Collection[] = [
     subtitleField: "role",
     hideUpdated: true,
     priorityDot: true,
+    filesAsStatus: true,
     fields: [
       { key: "contact", label: "Contact Person", type: "text" },
       { key: "role", label: "Role / Service", type: "suggest", options: ROLE_SUGGESTIONS, hideInTable: true },
@@ -233,7 +238,9 @@ export const COLLECTIONS: Collection[] = [
       { key: "email", label: "Email", type: "email", hideInTable: true },
       { key: "status", label: "Status", type: "multi", options: VENDOR_STATUS },
       { key: "company", label: "Company", type: "text", required: true },
-      { key: "files", label: "Invoice / Quotation", type: "files", hideInTable: true },
+      { key: "budget", label: "Budget", type: "money" },
+      { key: "cost", label: "Cost", type: "money" },
+      { key: "files", label: "Invoice / Quotation", tableLabel: "Documents", type: "files" },
       { key: "priority", label: "Priority", type: "select", options: PRIORITY },
       { key: "regNo", label: "SSM / Reg. No", type: "text", hideInTable: true },
       { key: "address", label: "Address", type: "textarea", hideInTable: true },
