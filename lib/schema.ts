@@ -11,7 +11,23 @@ export type FieldType =
   | "percent"
   | "vendor"
   | "email"
-  | "phone";
+  | "phone"
+  /** several options from a list */
+  | "multi"
+  /** free text, with the options (and values already used) offered as suggestions */
+  | "suggest"
+  /** uploaded files (Vercel Blob) */
+  | "files";
+
+export interface FileRef {
+  name: string;
+  pathname: string;
+  url: string;
+  size?: number;
+  contentType?: string;
+  uploadedAt?: string;
+  by?: string;
+}
 
 export interface Field {
   key: string;
@@ -89,6 +105,34 @@ export const AREAS = [
 
 export const PRIORITY = ["High", "Medium", "Low"];
 
+/** Vendor status tags. A vendor can have several at once, e.g. "Advance Payment Paid" + "Pending Tenancy Agreement". */
+export const VENDOR_STATUS = [
+  "Pending Requirement",
+  "Pending Invoice/Quotation",
+  "Pending Document",
+  "Invoice/Quotation Received",
+  "Pending Payment",
+  "Deposit Paid",
+  "Advance Payment Paid",
+  "Fully Paid",
+  "Pending Tenancy Agreement",
+  "Pending Installation",
+  "Completed",
+  "Cancelled",
+];
+
+export const ROLE_SUGGESTIONS = [
+  "Landlord / Sales Executive",
+  "Interior Design, Build",
+  "Audio System & Engineer",
+  "Coffee Machine",
+  "Security System Supplier",
+  "Signage",
+  "Fibre Internet",
+  "Smart Frost",
+  ...TRADES,
+];
+
 /** Colour of each status pill, by label. */
 export const STATUS_COLORS: Record<string, string> = {
   // generic
@@ -122,6 +166,19 @@ export const STATUS_COLORS: Record<string, string> = {
   Open: "red",
   Fixed: "teal",
   Verified: "green",
+  // vendor status tags
+  "Pending Requirement": "yellow",
+  "Pending Invoice/Quotation": "yellow",
+  "Pending Document": "yellow",
+  "Invoice/Quotation Received": "blue",
+  "Pending Payment": "orange",
+  "Deposit Paid": "teal",
+  "Advance Payment Paid": "teal",
+  "Fully Paid": "green",
+  "Pending Tenancy Agreement": "yellow",
+  "Pending Installation": "purple",
+  Completed: "green",
+  Cancelled: "red",
   // priority
   High: "red",
   Medium: "yellow",
@@ -157,16 +214,18 @@ export const COLLECTIONS: Collection[] = [
     label: "Vendors",
     singular: "Vendor",
     icon: "🏢",
-    description: "Contractors, suppliers and service providers, with contacts and status.",
+    description: "Contractors, suppliers and service providers, with contacts, status and their invoices or quotations.",
     titleField: "company",
     statusField: "status",
     fields: [
-      { key: "company", label: "Company", type: "text", required: true },
-      { key: "trade", label: "Trade / Role", type: "select", options: TRADES },
       { key: "contact", label: "Contact Person", type: "text" },
+      { key: "role", label: "Role / Service", type: "suggest", options: ROLE_SUGGESTIONS },
       { key: "phone", label: "Phone", type: "phone" },
       { key: "email", label: "Email", type: "email" },
-      { key: "status", label: "Status", type: "select", options: ["Shortlisted", "Quoting", "Engaged", "Not selected"] },
+      { key: "status", label: "Status", type: "multi", options: VENDOR_STATUS },
+      { key: "company", label: "Company", type: "text", required: true },
+      { key: "files", label: "Invoice / Quotation", type: "files" },
+      { key: "priority", label: "Priority", type: "select", options: PRIORITY },
       { key: "regNo", label: "SSM / Reg. No", type: "text", hideInTable: true },
       { key: "address", label: "Address", type: "textarea", hideInTable: true },
       { key: "notes", label: "Notes", type: "textarea" },
@@ -190,7 +249,7 @@ export const COLLECTIONS: Collection[] = [
       { key: "validUntil", label: "Valid Until", type: "date", hideInTable: true },
       { key: "status", label: "Status", type: "select", options: ["Pending", "Under review", "Approved", "Rejected"] },
       { key: "approvedBy", label: "Approved By", type: "text" },
-      { key: "link", label: "File link (Drive etc.)", type: "text", hideInTable: true },
+      { key: "files", label: "Quotation file", type: "files" },
       { key: "notes", label: "Notes", type: "textarea" },
     ],
   },
@@ -212,6 +271,7 @@ export const COLLECTIONS: Collection[] = [
       { key: "due", label: "Due", type: "date" },
       { key: "paidOn", label: "Paid On", type: "date" },
       { key: "status", label: "Status", type: "select", options: ["Pending", "Paid", "Overdue"] },
+      { key: "files", label: "Invoice / Receipt", type: "files" },
       { key: "notes", label: "Notes", type: "textarea" },
     ],
   },
@@ -263,7 +323,7 @@ export const COLLECTIONS: Collection[] = [
       { key: "priority", label: "Priority", type: "select", options: PRIORITY },
       { key: "status", label: "Status", type: "select", options: ["Open", "In progress", "Fixed", "Verified"] },
       { key: "fixedOn", label: "Fixed On", type: "date", hideInTable: true },
-      { key: "photo", label: "Photo link", type: "text", hideInTable: true },
+      { key: "files", label: "Photos", type: "files" },
       { key: "notes", label: "Notes", type: "textarea" },
     ],
   },

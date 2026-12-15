@@ -158,8 +158,8 @@ tfoot strong { color: var(--ink); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .x { background: none; border: 0; font-size: 26px; line-height: 1; cursor: pointer; color: var(--muted); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
-.form-grid label, .settings label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.form-grid label.wide { grid-column: 1 / -1; }
+.form-grid .field, .settings label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.form-grid .field.wide { grid-column: 1 / -1; }
 .req { color: var(--red-ink); }
 input, select, textarea {
   border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 9px 10px; width: 100%;
@@ -253,4 +253,43 @@ textarea { resize: vertical; }
   .search { width: 100%; }
   .bars li { grid-template-columns: 110px 1fr 70px; }
   .card-value { font-size: 22px; }
+}
+
+/* Multi-status, files, WhatsApp */
+.pills { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+td.wide-cell { min-width: 200px; }
+tbody tr.dim td { opacity: .5; }
+.phone { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.wa { font-size: 11px; font-weight: 700; color: #fff !important; background: #25d366; border-radius: 6px; padding: 1px 6px; text-decoration: none !important; }
+.wa.inline { margin-left: 8px; }
+.file-chip { display: inline-block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.tag-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-opt { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 5px 11px; cursor: pointer; font-size: 13px; color: var(--ink); font-weight: 500; }
+.tag-opt.on { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.files { display: flex; flex-direction: column; gap: 8px; }
+.file-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.file-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font-weight: 500; font-size: 13px; }
+.file-list li > a:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropzone { border: 1.5px dashed var(--line); border-radius: 10px; padding: 16px; text-align: center; color: var(--muted); font-weight: 500; cursor: pointer; font-size: 13px; }
+.dropzone:hover, .dropzone.drag { border-color: var(--accent); color: var(--ink); background: var(--bg); }
+.dropzone.off { cursor: default; border-style: dotted; }
+.toolbar + .chips { margin: -4px 0 14px; }
+.modal h2 .muted { font-weight: 500; font-size: 15px; }
+
+/* Phone: each row becomes a card */
+@media (max-width: 760px) {
+  .table-wrap { background: transparent; border: 0; overflow: visible; }
+  .table-wrap table, .table-wrap tbody, .table-wrap tfoot { display: block; }
+  .table-wrap thead { display: none; }
+  .table-wrap tbody tr { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .table-wrap tbody tr.overdue { border-left: 3px solid var(--red-ink); }
+  .table-wrap td { display: flex; gap: 12px; justify-content: space-between; align-items: center; border: 0; padding: 4px 0; text-align: right; min-width: 0; }
+  .table-wrap td::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; flex-shrink: 0; }
+  .table-wrap td:empty, .table-wrap td.first::before { display: none; }
+  .table-wrap td.first { font-size: 15px; text-align: left; padding-bottom: 6px; }
+  .table-wrap td .pills { justify-content: flex-end; }
+  .table-wrap td.updated { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
+  .table-wrap tfoot tr { display: block; }
+  .table-wrap tfoot td { display: block; text-align: center; }
+  .table-wrap tbody tr.overdue td.first { box-shadow: none; }
 }

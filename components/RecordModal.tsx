@@ -1,14 +1,140 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { Collection, Rec } from "@/lib/schema";
+import { useEffect, useRef, useState } from "react";
+import { upload } from "@vercel/blob/client";
+import type { Collection, Field, FileRef, Rec } from "@/lib/schema";
 import { fmtMoney, timeAgo, todayISO } from "@/lib/format";
+import { asArray, whatsappLink } from "@/lib/logic";
 import type { DataMap } from "./Tracker";
+import { fileHref } from "./DataTable";
+
+function fmtSize(n?: number) {
+  if (!n) return "";
+  return n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+function FilesInput({
+  col,
+  value,
+  onChange,
+  enabled,
+  name,
+  onBusy,
+}: {
+  col: Collection;
+  value: FileRef[];
+  onChange: (v: FileRef[]) => void;
+  enabled: boolean;
+  name: string;
+  onBusy: (b: boolean) => void;
+}) {
+  const [progress, setProgress] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [drag, setDrag] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const latest = useRef(value);
+  latest.current = value;
+
+  async function handle(files: FileList | File[]) {
+    setError("");
+    const list = Array.from(files);
+    if (!list.length) return;
+    onBusy(true);
+    try {
+      for (const [i, file] of list.entries()) {
+        if (file.size > 25 * 1024 * 1024) throw new Error(`${file.name} is over 25 MB`);
+        const safe = file.name.replace(/[^\w.\-() ]+/g, "_");
+        const res = await upload(`office-files/${col.key}/${safe}`, file, {
+          access: "private",
+          handleUploadUrl: "/api/upload",
+          onUploadProgress: (p) => setProgress(`Uploading ${i + 1}/${list.length} · ${Math.round(p.percentage)}%`),
+        });
+        const ref: FileRef = {
+          name: file.name,
+          pathname: res.pathname,
+          url: res.url,
+          size: file.size,
+          contentType: res.contentType,
+          uploadedAt: new Date().toISOString(),
+          by: name || undefined,
+        };
+        latest.current = [...latest.current, ref];
+        onChange(latest.current);
+      }
+    } catch (e) {
+      setError((e as Error).message || "Upload failed");
+    } finally {
+      setProgress(null);
+      onBusy(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  return (
+    <div className="files">
+      {value.length > 0 && (
+        <ul className="file-list">
+          {value.map((f) => (
+            <li key={f.pathname}>
+              <a href={fileHref(f)} target="_blank" rel="noreferrer">📄 {f.name}</a>
+              <span className="muted small">
+                {fmtSize(f.size)}
+                {f.by ? ` · ${f.by}` : ""}
+                {f.uploadedAt ? ` · ${timeAgo(f.uploadedAt)}` : ""}
+              </span>
+              <a className="small" href={fileHref(f, true)}>Download</a>
+              <button
+                type="button"
+                className="link danger-text small"
+                onClick={() => {
+                  if (confirm(`Remove ${f.name}? It is deleted when you save.`)) onChange(value.filter((x) => x.pathname !== f.pathname));
+                }}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {enabled ? (
+        <div
+          className={`dropzone ${drag ? "drag" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDrag(false);
+            handle(e.dataTransfer.files);
+          }}
+          onClick={() => inputRef.current?.click()}
+        >
+          {progress ?? "Drop PDF, image or Office files here, or click to choose (max 25 MB each)"}
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            hidden
+            accept=".pdf,image/*,.doc,.docx,.xls,.xlsx,.csv"
+            onChange={(e) => e.target.files && handle(e.target.files)}
+          />
+        </div>
+      ) : (
+        <div className="dropzone off">File uploads turn on once a Blob store is connected in Vercel → Storage.</div>
+      )}
+      {error && <div className="error small">{error}</div>}
+    </div>
+  );
+}
 
 export default function RecordModal({
   col,
   record,
   data,
+  filesEnabled,
+  name,
   onClose,
   onSave,
   onDelete,
@@ -16,6 +142,8 @@ export default function RecordModal({
   col: Collection;
   record: Rec | null;
   data: DataMap;
+  filesEnabled: boolean;
+  name: string;
   onClose: () => void;
   onSave: (values: Record<string, unknown>) => Promise<void>;
   onDelete?: () => Promise<void>;
@@ -24,12 +152,13 @@ export default function RecordModal({
     const v: Record<string, unknown> = {};
     for (const f of col.fields) {
       const cur = record?.[f.key];
-      v[f.key] = cur === null || cur === undefined ? "" : cur;
+      if (f.type === "multi") v[f.key] = asArray(cur);
+      else if (f.type === "files") v[f.key] = Array.isArray(cur) ? cur : [];
+      else v[f.key] = cur === null || cur === undefined ? "" : cur;
     }
     if (!record) {
-      // sensible defaults for new entries
       const status = col.fields.find((f) => f.key === col.statusField);
-      if (status?.options) v[status.key] = status.options[0];
+      if (status?.type === "select" && status.options) v[status.key] = status.options[0];
       if (col.key === "quotations") v.received = todayISO();
       if (col.key === "snags") v.raised = todayISO();
       if (col.key === "purchases") v.qty = 1;
@@ -38,20 +167,20 @@ export default function RecordModal({
     return v;
   });
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !uploading && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, uploading]);
 
   const vendorNames = Array.from(new Set(data.vendors.map((v) => String(v.company ?? "")).filter(Boolean))).sort();
 
   function set(key: string, v: unknown) {
     setValues((s) => {
       const next = { ...s, [key]: v };
-      // Marking a job Done fills in progress and completed date.
       if (col.key === "jobs" && key === "status" && v === "Done") {
         next.progress = 100;
         if (!next.completed) next.completed = todayISO();
@@ -62,39 +191,76 @@ export default function RecordModal({
     });
   }
 
+  function toggleTag(key: string, tag: string) {
+    const cur = asArray(values[key]);
+    set(key, cur.includes(tag) ? cur.filter((x) => x !== tag) : [...cur, tag]);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (uploading) return;
     setBusy(true);
     await onSave(values);
     setBusy(false);
   }
 
-  const computedPreview =
-    col.computed?.map((c) => ({ label: c.label, value: c.fn({ ...(values as Rec) }) })) ?? [];
+  function suggestionsFor(f: Field): string[] {
+    const used = data[col.key].map((r) => String(r[f.key] ?? "")).filter(Boolean);
+    return Array.from(new Set([...used, ...(f.options ?? [])]));
+  }
+
+  const computedPreview = col.computed?.map((c) => ({ label: c.label, value: c.fn({ ...(values as Rec) }) })) ?? [];
+  const wa = whatsappLink(values.phone);
 
   return (
-    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && !uploading && onClose()}>
       <form className="modal" onSubmit={submit}>
         <div className="modal-head">
           <h2>
             {record ? "Edit" : "New"} {col.singular.toLowerCase()}
+            {record && col.titleField && record[col.titleField] ? <span className="muted"> · {String(record[col.titleField])}</span> : null}
           </h2>
-          <button type="button" className="x" onClick={onClose} aria-label="Close">×</button>
+          <button type="button" className="x" onClick={onClose} aria-label="Close" disabled={uploading}>×</button>
         </div>
 
         <div className="form-grid">
           {col.fields.map((f) => {
             const id = `f-${f.key}`;
             const v = values[f.key] as string | number;
-            const wide = f.type === "textarea" || f.key === col.titleField;
+            // A <label> would swallow clicks meant for the tag buttons and file picker.
+            const Wrap = (f.type === "multi" || f.type === "files" ? "div" : "label") as "label";
+            const wide = f.type === "textarea" || f.type === "multi" || f.type === "files" || f.key === col.titleField;
             return (
-              <label key={f.key} htmlFor={id} className={wide ? "wide" : ""}>
+              <Wrap key={f.key} htmlFor={id} className={`field ${wide ? "wide" : ""}`}>
                 <span>
                   {f.label}
                   {f.required && <b className="req"> *</b>}
+                  {f.type === "phone" && wa && (
+                    <a className="wa inline" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>
+                  )}
                 </span>
                 {f.type === "textarea" ? (
                   <textarea id={id} rows={3} value={v ?? ""} onChange={(e) => set(f.key, e.target.value)} />
+                ) : f.type === "multi" ? (
+                  <div className="tag-picker">
+                    {f.options!.map((o) => {
+                      const on = asArray(values[f.key]).includes(o);
+                      return (
+                        <button type="button" key={o} className={`tag-opt ${on ? "on" : ""}`} onClick={() => toggleTag(f.key, o)}>
+                          {on ? "✓ " : ""}{o}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : f.type === "files" ? (
+                  <FilesInput
+                    col={col}
+                    value={(values[f.key] as FileRef[]) ?? []}
+                    onChange={(files) => set(f.key, files)}
+                    enabled={filesEnabled}
+                    name={name}
+                    onBusy={setUploading}
+                  />
                 ) : f.type === "select" ? (
                   <select id={id} value={v ?? ""} onChange={(e) => set(f.key, e.target.value)}>
                     <option value="">—</option>
@@ -102,49 +268,31 @@ export default function RecordModal({
                       <option key={o}>{o}</option>
                     ))}
                   </select>
-                ) : f.type === "vendor" ? (
+                ) : f.type === "vendor" || f.type === "suggest" ? (
                   <>
                     <input
                       id={id}
-                      list="vendor-list"
+                      list={`${id}-list`}
                       value={v ?? ""}
                       required={f.required}
-                      placeholder={vendorNames.length ? "Pick or type a vendor" : "Type a vendor name"}
+                      placeholder={f.type === "vendor" ? (vendorNames.length ? "Pick or type a vendor" : "Type a vendor name") : "Pick or type"}
                       onChange={(e) => set(f.key, e.target.value)}
                     />
-                    <datalist id="vendor-list">
-                      {vendorNames.map((n) => (
+                    <datalist id={`${id}-list`}>
+                      {(f.type === "vendor" ? vendorNames : suggestionsFor(f)).map((n) => (
                         <option key={n} value={n} />
                       ))}
                     </datalist>
                   </>
                 ) : f.type === "percent" ? (
                   <div className="range-row">
-                    <input
-                      id={id}
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={Number(v) || 0}
-                      onChange={(e) => set(f.key, Number(e.target.value))}
-                    />
+                    <input id={id} type="range" min={0} max={100} step={5} value={Number(v) || 0} onChange={(e) => set(f.key, Number(e.target.value))} />
                     <span className="range-val">{Number(v) || 0}%</span>
                   </div>
                 ) : (
                   <input
                     id={id}
-                    type={
-                      f.type === "date"
-                        ? "date"
-                        : f.type === "number" || f.type === "money"
-                        ? "number"
-                        : f.type === "email"
-                        ? "email"
-                        : f.type === "phone"
-                        ? "tel"
-                        : "text"
-                    }
+                    type={f.type === "date" ? "date" : f.type === "number" || f.type === "money" ? "number" : f.type === "email" ? "email" : f.type === "phone" ? "tel" : "text"}
                     step={f.type === "money" ? "0.01" : f.type === "number" ? "any" : undefined}
                     inputMode={f.type === "money" ? "decimal" : undefined}
                     placeholder={f.type === "money" ? "RM" : undefined}
@@ -153,7 +301,7 @@ export default function RecordModal({
                     onChange={(e) => set(f.key, e.target.value)}
                   />
                 )}
-              </label>
+              </Wrap>
             );
           })}
           {computedPreview.map((c) => (
@@ -175,18 +323,16 @@ export default function RecordModal({
           {onDelete &&
             (confirmDel ? (
               <span className="confirm">
-                Delete for everyone?
+                Delete for everyone{col.fields.some((f) => f.type === "files") ? ", with its files" : ""}?
                 <button type="button" className="btn danger" onClick={onDelete}>Yes, delete</button>
                 <button type="button" className="btn ghost" onClick={() => setConfirmDel(false)}>No</button>
               </span>
             ) : (
-              <button type="button" className="btn ghost danger-text" onClick={() => setConfirmDel(true)}>
-                Delete
-              </button>
+              <button type="button" className="btn ghost danger-text" onClick={() => setConfirmDel(true)}>Delete</button>
             ))}
           <span className="spacer" />
-          <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+          <button type="button" className="btn ghost" onClick={onClose} disabled={uploading}>Cancel</button>
+          <button className="btn primary" disabled={busy || uploading}>{uploading ? "Uploading…" : busy ? "Saving…" : "Save"}</button>
         </div>
       </form>
     </div>
