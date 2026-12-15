@@ -110,6 +110,11 @@ export const AREAS = [
   "Server / IT Room",
   "Storage",
   "Washroom",
+  "Cosplay Room",
+  "Entertainment Room",
+  "Theatre Room",
+  "Production Area",
+  "Resting Room",
   "Exterior / Entrance",
 ];
 
