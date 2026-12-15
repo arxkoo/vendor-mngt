@@ -145,6 +145,14 @@ export default function DataTable({
     if (f.type === "select" && (f.key === col.statusField || f.key === "priority" || f.key === "stage")) return <Pill value={v} />;
     if (f.type === "files") {
       const files = Array.isArray(v) ? (v as FileRef[]) : [];
+      if (col.filesAsStatus)
+        return files.length ? (
+          <span className="pill c-green" title={files.map((x) => x.name).join("\n")}>
+            ✓ Uploaded{files.length > 1 ? ` (${files.length})` : ""}
+          </span>
+        ) : (
+          <span className="pill c-gray">None</span>
+        );
       if (!files.length) return <span className="muted small">—</span>;
       if (files.length === 1)
         return (
@@ -232,7 +240,7 @@ export default function DataTable({
               <tr>
                 {tableFields.map((f) => (
                   <th key={f.key} onClick={() => toggleSort(f.key)} className={NUMERIC.includes(f.type) ? "num" : f.key === "priority" && col.priorityDot ? "dot-col" : ""}>
-                    {f.label}
+                    {f.tableLabel ?? f.label}
                     {sort?.key === f.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
                   </th>
                 ))}
@@ -252,7 +260,7 @@ export default function DataTable({
                 return (
                   <tr key={r.id} onClick={() => setEditing(r)} className={[overdue ? "overdue" : "", closed ? "dim" : ""].join(" ")}>
                     {tableFields.map((f, i) => (
-                      <td key={f.key} data-label={f.label} className={NUMERIC.includes(f.type) ? "num" : i === 0 ? "first" : f.type === "multi" ? "wide-cell" : f.key === "priority" && col.priorityDot ? "dot-col" : ""}>
+                      <td key={f.key} data-label={f.tableLabel ?? f.label} className={NUMERIC.includes(f.type) ? "num" : i === 0 ? "first" : f.type === "multi" ? "wide-cell" : f.key === "priority" && col.priorityDot ? "dot-col" : ""}>
                         {renderCell(f, r, overdue)}
                         {i === 0 && subtitle && r[subtitle.key] ? <div className="subtitle">{cellText(subtitle, r[subtitle.key])}</div> : null}
                       </td>
