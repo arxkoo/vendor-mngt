@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { getSettings, saveSettings, usingMemory } from "@/lib/db";
-import { blobConfigured } from "@/lib/blob";
+import { blobConfigured, uploadMode, SERVER_UPLOAD_MAX } from "@/lib/blob";
 import type { Settings } from "@/lib/schema";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  return NextResponse.json({ settings: await getSettings(), usingMemory, filesEnabled: blobConfigured() });
+  return NextResponse.json({ settings: await getSettings(), usingMemory, filesEnabled: blobConfigured(), uploadMode: uploadMode(), serverUploadMax: SERVER_UPLOAD_MAX });
 }
 
 export async function PUT(req: Request) {

@@ -293,3 +293,15 @@ tbody tr.dim td { opacity: .5; }
   .table-wrap tfoot td { display: block; text-align: center; }
   .table-wrap tbody tr.overdue td.first { box-shadow: none; }
 }
+
+/* Subtitle under the first column, priority dots */
+td .subtitle { font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+th.dot-col, td.dot-col { text-align: center; width: 80px; }
+.prio-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; }
+.prio-dot.p-high { background: #ef4444; }
+.prio-dot.p-medium { background: #eab308; }
+.prio-dot.p-low { background: #9ca3af; }
+@media (max-width: 760px) {
+  .table-wrap td.first { flex-direction: column; align-items: flex-start; gap: 0; }
+  .table-wrap td.dot-col { width: auto; }
+}

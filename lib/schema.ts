@@ -62,6 +62,12 @@ export interface Collection {
   description: string;
   titleField: string;
   statusField?: string;
+  /** Shown small and grey under the first column's value in the table. */
+  subtitleField?: string;
+  /** Hide the "Updated" column in the table. */
+  hideUpdated?: boolean;
+  /** Show priority as a coloured dot instead of a pill. */
+  priorityDot?: boolean;
   fields: Field[];
   computed?: Computed[];
 }
@@ -217,14 +223,17 @@ export const COLLECTIONS: Collection[] = [
     description: "Contractors, suppliers and service providers, with contacts, status and their invoices or quotations.",
     titleField: "company",
     statusField: "status",
+    subtitleField: "role",
+    hideUpdated: true,
+    priorityDot: true,
     fields: [
       { key: "contact", label: "Contact Person", type: "text" },
-      { key: "role", label: "Role / Service", type: "suggest", options: ROLE_SUGGESTIONS },
-      { key: "phone", label: "Phone", type: "phone" },
-      { key: "email", label: "Email", type: "email" },
+      { key: "role", label: "Role / Service", type: "suggest", options: ROLE_SUGGESTIONS, hideInTable: true },
+      { key: "phone", label: "Phone", type: "phone", hideInTable: true },
+      { key: "email", label: "Email", type: "email", hideInTable: true },
       { key: "status", label: "Status", type: "multi", options: VENDOR_STATUS },
       { key: "company", label: "Company", type: "text", required: true },
-      { key: "files", label: "Invoice / Quotation", type: "files" },
+      { key: "files", label: "Invoice / Quotation", type: "files", hideInTable: true },
       { key: "priority", label: "Priority", type: "select", options: PRIORITY },
       { key: "regNo", label: "SSM / Reg. No", type: "text", hideInTable: true },
       { key: "address", label: "Address", type: "textarea", hideInTable: true },

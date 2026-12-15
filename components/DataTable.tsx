@@ -5,7 +5,7 @@ import { SUGGESTED_MILESTONES, type Collection, type Field, type FileRef, type R
 import { SEED_VENDORS } from "@/lib/seed-vendors";
 import { fmtDate, fmtMoney, timeAgo } from "@/lib/format";
 import { asArray, isClosed, isOverdue, num, whatsappLink } from "@/lib/logic";
-import type { Actions, DataMap, Run } from "./Tracker";
+import type { Actions, DataMap, Run, UploadInfo } from "./Tracker";
 import Pill from "./Pill";
 import RecordModal from "./RecordModal";
 
@@ -40,14 +40,14 @@ export default function DataTable({
   data,
   actions,
   run,
-  filesEnabled,
+  upload,
   name,
 }: {
   col: Collection;
   data: DataMap;
   actions: Actions;
   run: Run;
-  filesEnabled: boolean;
+  upload: UploadInfo;
   name: string;
 }) {
   const rows = data[col.key];
@@ -139,6 +139,10 @@ export default function DataTable({
       const arr = asArray(v);
       return arr.length ? <span className="pills">{arr.map((x) => <Pill key={x} value={x} />)}</span> : null;
     }
+    if (f.key === "priority" && col.priorityDot) {
+      if (!v) return null;
+      return <span className={`prio-dot p-${String(v).toLowerCase()}`} title={`${v} priority`} aria-label={`${v} priority`} />;
+    }
     if (f.type === "select" && (f.key === col.statusField || f.key === "priority" || f.key === "stage")) return <Pill value={v} />;
     if (f.type === "files") {
       const files = Array.isArray(v) ? (v as FileRef[]) : [];
@@ -179,7 +183,8 @@ export default function DataTable({
     return cellText(f, v);
   }
 
-  const colCount = tableFields.length + (col.computed?.length ?? 0) + 1;
+  const colCount = tableFields.length + (col.computed?.length ?? 0) + (col.hideUpdated ? 0 : 1);
+  const subtitle = col.subtitleField ? col.fields.find((f) => f.key === col.subtitleField) : undefined;
 
   return (
     <section>
@@ -225,7 +230,7 @@ export default function DataTable({
             <thead>
               <tr>
                 {tableFields.map((f) => (
-                  <th key={f.key} onClick={() => toggleSort(f.key)} className={NUMERIC.includes(f.type) ? "num" : ""}>
+                  <th key={f.key} onClick={() => toggleSort(f.key)} className={NUMERIC.includes(f.type) ? "num" : f.key === "priority" && col.priorityDot ? "dot-col" : ""}>
                     {f.label}
                     {sort?.key === f.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
                   </th>
@@ -236,7 +241,7 @@ export default function DataTable({
                     {sort?.key === c.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
                   </th>
                 ))}
-                <th>Updated</th>
+                {!col.hideUpdated && <th>Updated</th>}
               </tr>
             </thead>
             <tbody>
@@ -246,17 +251,20 @@ export default function DataTable({
                 return (
                   <tr key={r.id} onClick={() => setEditing(r)} className={[overdue ? "overdue" : "", closed ? "dim" : ""].join(" ")}>
                     {tableFields.map((f, i) => (
-                      <td key={f.key} data-label={f.label} className={NUMERIC.includes(f.type) ? "num" : i === 0 ? "first" : f.type === "multi" ? "wide-cell" : ""}>
+                      <td key={f.key} data-label={f.label} className={NUMERIC.includes(f.type) ? "num" : i === 0 ? "first" : f.type === "multi" ? "wide-cell" : f.key === "priority" && col.priorityDot ? "dot-col" : ""}>
                         {renderCell(f, r, overdue)}
+                        {i === 0 && subtitle && r[subtitle.key] ? <div className="subtitle">{cellText(subtitle, r[subtitle.key])}</div> : null}
                       </td>
                     ))}
                     {col.computed?.map((c) => (
                       <td key={c.key} data-label={c.label} className="num strong">{cellText(c, c.fn(r))}</td>
                     ))}
-                    <td className="muted small nowrap updated" data-label="Updated" title={r.updatedAt}>
-                      {timeAgo(r.updatedAt)}
-                      {r.updatedBy ? ` · ${r.updatedBy}` : ""}
-                    </td>
+                    {!col.hideUpdated && (
+                      <td className="muted small nowrap updated" data-label="Updated" title={r.updatedAt}>
+                        {timeAgo(r.updatedAt)}
+                        {r.updatedBy ? ` · ${r.updatedBy}` : ""}
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -284,7 +292,7 @@ export default function DataTable({
           col={col}
           record={editing === "new" ? null : editing}
           data={data}
-          filesEnabled={filesEnabled}
+          upload={upload}
           name={name}
           onClose={() => setEditing(null)}
           onSave={async (values) => {

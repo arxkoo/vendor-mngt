@@ -51,7 +51,8 @@ npm run dev
 Without the `KV_*` values, data is kept in memory and lost on restart. Without `APP_PASSCODE`, the app is open with no login, which is only meant for local testing.
 
 ## Files
-- PDFs, images, Word, Excel and CSV files, up to 25 MB each, can be dragged onto an entry or chosen from your device.
+- PDFs, images, Word, Excel and CSV files can be dragged onto an entry or chosen from your device.
+- Size limit: if the project has a `BLOB_READ_WRITE_TOKEN` environment variable, files go straight from the browser to Blob and can be up to 25 MB. With Vercel's newer OIDC connection (only `BLOB_STORE_ID` is set), files pass through the app's server, which Vercel limits to 4 MB per file. To allow bigger files, copy the read-write token from the Blob store's settings, if it shows one, into `BLOB_READ_WRITE_TOKEN`.
 - Removing a file from an entry, or deleting the entry, also deletes the file from storage when you save.
 - Without a Blob store connected, everything else works and the upload box says file storage isn't connected yet.
 
