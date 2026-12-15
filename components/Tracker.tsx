@@ -30,7 +30,7 @@ export default function Tracker() {
   const [settings, setSettings] = useState<Settings>({});
   const [loaded, setLoaded] = useState(false);
   const [usingMemory, setUsingMemory] = useState(false);
-  const [filesEnabled, setFilesEnabled] = useState(false);
+  const [upload, setUpload] = useState<UploadInfo>({ mode: "none", serverMax: 4 * 1024 * 1024 });
   const [view, setView] = useState<View>("overview");
   const [name, setName] = useState("");
   const [toast, setToast] = useState<{ msg: string; kind: "ok" | "err" } | null>(null);
@@ -47,12 +47,12 @@ export default function Tracker() {
     try {
       const [lists, s] = await Promise.all([
         Promise.all(COLLECTION_KEYS.map((k) => api<{ records: Rec[] }>(`/api/data/${k}`).then((r) => [k, r.records] as const))),
-        api<{ settings: Settings; usingMemory: boolean; filesEnabled: boolean }>("/api/settings"),
+        api<{ settings: Settings; usingMemory: boolean; uploadMode: UploadInfo["mode"]; serverUploadMax: number }>("/api/settings"),
       ]);
       setData(Object.fromEntries(lists) as unknown as DataMap);
       setSettings(s.settings);
       setUsingMemory(s.usingMemory);
-      setFilesEnabled(s.filesEnabled);
+      setUpload({ mode: s.uploadMode ?? "none", serverMax: s.serverUploadMax ?? 4 * 1024 * 1024 });
       setLoaded(true);
     } catch (e) {
       notify((e as Error).message, "err");
@@ -220,7 +220,7 @@ export default function Tracker() {
         {!loaded ? (
           <div className="loading">Loading…</div>
         ) : current ? (
-          <DataTable key={current.key} col={current} data={data} actions={actions} run={runAction} filesEnabled={filesEnabled} name={name} />
+          <DataTable key={current.key} col={current} data={data} actions={actions} run={runAction} upload={upload} name={name} />
         ) : (
           <Overview data={data} settings={settings} actions={actions} run={runAction} go={go} />
         )}
@@ -237,5 +237,7 @@ export type Actions = {
   remove: (c: CollectionKey, id: string) => Promise<void>;
   saveSettings: (p: Partial<Settings>) => Promise<void>;
 };
+
+export type UploadInfo = { mode: "client" | "server" | "none"; serverMax: number };
 
 export type Run = <T>(fn: () => Promise<T>) => Promise<T | undefined>;

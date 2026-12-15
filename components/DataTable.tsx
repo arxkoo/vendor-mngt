@@ -5,7 +5,7 @@ import { SUGGESTED_MILESTONES, type Collection, type Field, type FileRef, type R
 import { SEED_VENDORS } from "@/lib/seed-vendors";
 import { fmtDate, fmtMoney, timeAgo } from "@/lib/format";
 import { asArray, isClosed, isOverdue, num, whatsappLink } from "@/lib/logic";
-import type { Actions, DataMap, Run } from "./Tracker";
+import type { Actions, DataMap, Run, UploadInfo } from "./Tracker";
 import Pill from "./Pill";
 import RecordModal from "./RecordModal";
 
@@ -40,14 +40,14 @@ export default function DataTable({
   data,
   actions,
   run,
-  filesEnabled,
+  upload,
   name,
 }: {
   col: Collection;
   data: DataMap;
   actions: Actions;
   run: Run;
-  filesEnabled: boolean;
+  upload: UploadInfo;
   name: string;
 }) {
   const rows = data[col.key];
@@ -284,7 +284,7 @@ export default function DataTable({
           col={col}
           record={editing === "new" ? null : editing}
           data={data}
-          filesEnabled={filesEnabled}
+          upload={upload}
           name={name}
           onClose={() => setEditing(null)}
           onSave={async (values) => {

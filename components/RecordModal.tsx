@@ -5,7 +5,7 @@ import { upload } from "@vercel/blob/client";
 import type { Collection, Field, FileRef, Rec } from "@/lib/schema";
 import { fmtMoney, timeAgo, todayISO } from "@/lib/format";
 import { asArray, whatsappLink } from "@/lib/logic";
-import type { DataMap } from "./Tracker";
+import type { DataMap, UploadInfo } from "./Tracker";
 import { fileHref } from "./DataTable";
 
 function fmtSize(n?: number) {
@@ -17,14 +17,14 @@ function FilesInput({
   col,
   value,
   onChange,
-  enabled,
+  upload: uploadInfo,
   name,
   onBusy,
 }: {
   col: Collection;
   value: FileRef[];
   onChange: (v: FileRef[]) => void;
-  enabled: boolean;
+  upload: UploadInfo;
   name: string;
   onBusy: (b: boolean) => void;
 }) {
@@ -42,13 +42,35 @@ function FilesInput({
     onBusy(true);
     try {
       for (const [i, file] of list.entries()) {
-        if (file.size > 25 * 1024 * 1024) throw new Error(`${file.name} is over 25 MB`);
-        const safe = file.name.replace(/[^\w.\-() ]+/g, "_");
-        const res = await upload(`office-files/${col.key}/${safe}`, file, {
-          access: "private",
-          handleUploadUrl: "/api/upload",
-          onUploadProgress: (p) => setProgress(`Uploading ${i + 1}/${list.length} · ${Math.round(p.percentage)}%`),
-        });
+        const max = uploadInfo.mode === "client" ? 25 * 1024 * 1024 : uploadInfo.serverMax;
+        if (file.size > max) throw new Error(`${file.name} is over ${Math.floor(max / 1024 / 1024)} MB`);
+        const viaServer = async () => {
+          setProgress(`Uploading ${i + 1}/${list.length}…`);
+          const fd = new FormData();
+          fd.append("file", file);
+          fd.append("collection", col.key);
+          const r = await fetch("/api/upload", { method: "POST", body: fd });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || `Upload failed (${r.status})`);
+          return j as { pathname: string; url: string; contentType?: string };
+        };
+        let res: { pathname: string; url: string; contentType?: string };
+        if (uploadInfo.mode === "client") {
+          const safe = file.name.replace(/[^\w.\-() ]+/g, "_");
+          try {
+            res = await upload(`office-files/${col.key}/${safe}`, file, {
+              access: "private",
+              handleUploadUrl: "/api/upload",
+              onUploadProgress: (p) => setProgress(`Uploading ${i + 1}/${list.length} · ${Math.round(p.percentage)}%`),
+            });
+          } catch (err) {
+            // Direct upload unavailable: send small files through the server instead.
+            if (file.size > uploadInfo.serverMax) throw err;
+            res = await viaServer();
+          }
+        } else {
+          res = await viaServer();
+        }
         const ref: FileRef = {
           name: file.name,
           pathname: res.pathname,
@@ -96,7 +118,7 @@ function FilesInput({
           ))}
         </ul>
       )}
-      {enabled ? (
+      {uploadInfo.mode !== "none" ? (
         <div
           className={`dropzone ${drag ? "drag" : ""}`}
           onDragOver={(e) => {
@@ -111,7 +133,7 @@ function FilesInput({
           }}
           onClick={() => inputRef.current?.click()}
         >
-          {progress ?? "Drop PDF, image or Office files here, or click to choose (max 25 MB each)"}
+          {progress ?? `Drop PDF, image or Office files here, or click to choose (max ${uploadInfo.mode === "client" ? 25 : Math.floor(uploadInfo.serverMax / 1024 / 1024)} MB each)`}
           <input
             ref={inputRef}
             type="file"
@@ -133,7 +155,7 @@ export default function RecordModal({
   col,
   record,
   data,
-  filesEnabled,
+  upload,
   name,
   onClose,
   onSave,
@@ -142,7 +164,7 @@ export default function RecordModal({
   col: Collection;
   record: Rec | null;
   data: DataMap;
-  filesEnabled: boolean;
+  upload: UploadInfo;
   name: string;
   onClose: () => void;
   onSave: (values: Record<string, unknown>) => Promise<void>;
@@ -257,7 +279,7 @@ export default function RecordModal({
                     col={col}
                     value={(values[f.key] as FileRef[]) ?? []}
                     onChange={(files) => set(f.key, files)}
-                    enabled={filesEnabled}
+                    upload={upload}
                     name={name}
                     onBusy={setUploading}
                   />
