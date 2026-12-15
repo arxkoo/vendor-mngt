@@ -136,7 +136,8 @@ td.first { font-weight: 600; min-width: 180px; }
 tbody tr { cursor: pointer; }
 tbody tr:hover { background: var(--bg); }
 tbody tr.overdue td.first { box-shadow: inset 3px 0 0 var(--red-ink); }
-tfoot td { border-bottom: 0; color: var(--muted); text-align: right; }
+tfoot td { border-bottom: 0; color: var(--muted); background: var(--bg); }
+tfoot td.total-label { font-weight: 600; white-space: nowrap; }
 tfoot strong { color: var(--ink); }
 .late { color: var(--red-ink); font-weight: 600; white-space: nowrap; }
 .bar-cell { display: inline-flex; align-items: center; gap: 8px; }
@@ -304,4 +305,11 @@ th.dot-col, td.dot-col { text-align: center; width: 80px; }
 @media (max-width: 760px) {
   .table-wrap td.first { flex-direction: column; align-items: flex-start; gap: 0; }
   .table-wrap td.dot-col { width: auto; }
+}
+
+@media (max-width: 760px) {
+  .table-wrap tfoot tr { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .table-wrap tfoot td { display: flex; justify-content: space-between; text-align: right; background: none; padding: 3px 0; }
+  .table-wrap tfoot td:empty { display: none; }
+  .table-wrap tfoot td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 600; }
 }

@@ -234,6 +234,8 @@ export const COLLECTIONS: Collection[] = [
       { key: "status", label: "Status", type: "multi", options: VENDOR_STATUS },
       { key: "company", label: "Company", type: "text", required: true },
       { key: "files", label: "Invoice / Quotation", type: "files", hideInTable: true },
+      { key: "budget", label: "Budget", type: "money" },
+      { key: "cost", label: "Cost", type: "money" },
       { key: "priority", label: "Priority", type: "select", options: PRIORITY },
       { key: "regNo", label: "SSM / Reg. No", type: "text", hideInTable: true },
       { key: "address", label: "Address", type: "textarea", hideInTable: true },

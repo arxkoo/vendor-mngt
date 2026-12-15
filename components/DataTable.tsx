@@ -60,7 +60,6 @@ export default function DataTable({
   const tableFields = col.fields.filter((f) => !f.hideInTable && f.type !== "textarea");
   const statusField = col.statusField ? col.fields.find((f) => f.key === col.statusField) : undefined;
   const statusOptions = statusField?.options ?? [];
-  const money = col.fields.find((f) => f.type === "money" && f.key === "amount");
 
   const hasStatus = (r: Rec, s: string) => asArray(r[col.statusField!]).includes(s);
 
@@ -126,9 +125,9 @@ export default function DataTable({
     setSeeding(false);
   }
 
-  const sumVisible = money ? visible.reduce((s, r) => s + num(r.amount), 0) : null;
-  const purchaseSum = col.key === "purchases" ? visible.reduce((s, r) => s + (col.computed![0].fn(r) ?? 0), 0) : null;
-  const total = sumVisible ?? purchaseSum;
+  // Totals for every money column shown in the table.
+  const hasMoneyCols = tableFields.some((f) => f.type === "money") || (col.computed ?? []).some((c) => c.type === "money");
+  const sumField = (key: string) => visible.reduce((s, r) => s + num(r[key]), 0);
 
   // With a long status list, only show chips that are in use.
   const chipOptions = statusOptions.length > 6 ? statusOptions.filter((s) => rows.some((r) => hasStatus(r, s))) : statusOptions;
@@ -179,6 +178,8 @@ export default function DataTable({
         </span>
       );
     }
+    if (f.key === "cost" && v !== null && v !== undefined && v !== "" && r.budget !== null && r.budget !== undefined && r.budget !== "" && num(v) > num(r.budget))
+      return <span className="late" title={`Over budget by ${fmtMoney(num(v) - num(r.budget))}`}>{cellText(f, v)}</span>;
     if (f.type === "date" && overdue && f.key === "due") return <span className="late">{cellText(f, v)} · overdue</span>;
     return cellText(f, v);
   }
@@ -274,12 +275,26 @@ export default function DataTable({
                 </tr>
               )}
             </tbody>
-            {total !== null && visible.length > 0 && (
+            {hasMoneyCols && visible.length > 0 && (
               <tfoot>
                 <tr>
-                  <td colSpan={colCount}>
-                    {visible.length} shown · Total <strong>{fmtMoney(total)}</strong>
-                  </td>
+                  {tableFields.map((f, i) => (
+                    <td key={f.key} data-label={f.type === "money" ? `Total ${f.label.toLowerCase()}` : undefined} className={f.type === "money" ? "num" : i === 0 ? "total-label" : ""}>
+                      {i === 0 ? `Total · ${visible.length} shown` : f.type === "money" ? (
+                        f.key === "cost" && tableFields.some((x) => x.key === "budget") && sumField("cost") > sumField("budget") && sumField("budget") > 0 ? (
+                          <strong className="late">{fmtMoney(sumField(f.key))}</strong>
+                        ) : (
+                          <strong>{fmtMoney(sumField(f.key))}</strong>
+                        )
+                      ) : null}
+                    </td>
+                  ))}
+                  {col.computed?.map((c) => (
+                    <td key={c.key} className="num" data-label={`Total ${c.label.toLowerCase()}`}>
+                      {c.type === "money" ? <strong>{fmtMoney(visible.reduce((s, r) => s + (c.fn(r) ?? 0), 0))}</strong> : null}
+                    </td>
+                  ))}
+                  {!col.hideUpdated && <td />}
                 </tr>
               </tfoot>
             )}
