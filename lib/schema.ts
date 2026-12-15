@@ -177,6 +177,8 @@ export const STATUS_COLORS: Record<string, string> = {
   Ordered: "blue",
   Delivered: "teal",
   Installed: "green",
+  "To move": "orange",
+  Moved: "green",
   // snags
   Open: "red",
   Fixed: "teal",
@@ -312,7 +314,7 @@ export const COLLECTIONS: Collection[] = [
       { key: "supplier", label: "Supplier", type: "vendor" },
       { key: "orderDate", label: "Ordered", type: "date", hideInTable: true },
       { key: "eta", label: "ETA", type: "date" },
-      { key: "status", label: "Status", type: "select", options: ["To order", "Ordered", "Delivered", "Installed"] },
+      { key: "status", label: "Status", type: "select", options: ["To order", "Ordered", "Delivered", "Installed", "To move", "Moved"] },
       { key: "area", label: "Area", type: "select", options: AREAS },
       { key: "notes", label: "Notes", type: "textarea" },
     ],
