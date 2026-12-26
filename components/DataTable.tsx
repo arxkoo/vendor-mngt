@@ -288,7 +288,7 @@ export default function DataTable({
                 <tr>
                   {tableFields.map((f, i) => (
                     <td key={f.key} data-label={f.type === "money" ? `Total ${f.label.toLowerCase()}` : undefined} className={f.type === "money" ? "num" : i === 0 ? "total-label" : ""}>
-                      {i === 0 ? `Total · ${visible.length} shown` : f.type === "money" ? (
+                      {i === 0 ? `Total · ${visible.length} shown` : f.type === "money" && f.key !== "unitPrice" ? (
                         f.key === "cost" && tableFields.some((x) => x.key === "budget") && sumField("cost") > sumField("budget") && sumField("budget") > 0 ? (
                           <strong className="late">{fmtMoney(sumField(f.key))}</strong>
                         ) : (

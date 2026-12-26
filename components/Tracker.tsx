@@ -32,6 +32,7 @@ export default function Tracker() {
   const [usingMemory, setUsingMemory] = useState(false);
   const [upload, setUpload] = useState<UploadInfo>({ mode: "none", serverMax: 4 * 1024 * 1024 });
   const [view, setView] = useState<View>("overview");
+  const [role, setRole] = useState<"full" | "purchases">("full");
   const [name, setName] = useState("");
   const [toast, setToast] = useState<{ msg: string; kind: "ok" | "err" } | null>(null);
   const [navOpen, setNavOpen] = useState(false);
@@ -45,11 +46,14 @@ export default function Tracker() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [lists, s] = await Promise.all([
-        Promise.all(COLLECTION_KEYS.map((k) => api<{ records: Rec[] }>(`/api/data/${k}`).then((r) => [k, r.records] as const))),
-        api<{ settings: Settings; usingMemory: boolean; uploadMode: UploadInfo["mode"]; serverUploadMax: number }>("/api/settings"),
-      ]);
-      setData(Object.fromEntries(lists) as unknown as DataMap);
+      const s = await api<{ settings: Settings; usingMemory: boolean; uploadMode: UploadInfo["mode"]; serverUploadMax: number; role?: "full" | "purchases" }>("/api/settings");
+      const r = s.role === "purchases" ? "purchases" : "full";
+      // The Purchases-only passcode loads (and may only load) the Purchases list.
+      const keys: CollectionKey[] = r === "purchases" ? ["purchases"] : COLLECTION_KEYS;
+      const lists = await Promise.all(keys.map((k) => api<{ records: Rec[] }>(`/api/data/${k}`).then((x) => [k, x.records] as const)));
+      setData({ ...emptyData(), ...(Object.fromEntries(lists) as Partial<DataMap>) });
+      setRole(r);
+      if (r === "purchases") setView("purchases");
       setSettings(s.settings);
       setUsingMemory(s.usingMemory);
       setUpload({ mode: s.uploadMode ?? "none", serverMax: s.serverUploadMax ?? 4 * 1024 * 1024 });
@@ -81,6 +85,7 @@ export default function Tracker() {
   }, [loadAll]);
 
   function go(v: View) {
+    if (role === "purchases") v = "purchases";
     setView(v);
     setNavOpen(false);
     history.replaceState(null, "", v === "overview" ? "/" : `#${v}`);
@@ -160,7 +165,9 @@ export default function Tracker() {
     }
   }
 
-  const current = view === "overview" ? null : COLLECTIONS.find((c) => c.key === view)!;
+  const shownView: View = role === "purchases" ? "purchases" : view;
+  const current = shownView === "overview" ? null : COLLECTIONS.find((c) => c.key === shownView)!;
+  const navCollections = role === "purchases" ? COLLECTIONS.filter((c) => c.key === "purchases") : COLLECTIONS;
   const officeName = settings.officeName || "New Office";
 
   return (
@@ -170,15 +177,17 @@ export default function Tracker() {
           <span className="brand-mark">🏗️</span>
           <div>
             <div className="brand-title">{officeName}</div>
-            <div className="muted small">Progress tracker</div>
+            <div className="muted small">{role === "purchases" ? "Purchases access" : "Progress tracker"}</div>
           </div>
         </div>
         <nav>
-          <button className={view === "overview" ? "active" : ""} onClick={() => go("overview")}>
-            <span>📊</span> Overview
-          </button>
-          {COLLECTIONS.map((c) => (
-            <button key={c.key} className={view === c.key ? "active" : ""} onClick={() => go(c.key)}>
+          {role === "full" && (
+            <button className={shownView === "overview" ? "active" : ""} onClick={() => go("overview")}>
+              <span>📊</span> Overview
+            </button>
+          )}
+          {navCollections.map((c) => (
+            <button key={c.key} className={shownView === c.key ? "active" : ""} onClick={() => go(c.key)}>
               <span>{c.icon}</span> {c.label}
               <em>{data[c.key].length || ""}</em>
             </button>

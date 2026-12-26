@@ -3,6 +3,7 @@ import { put } from "@vercel/blob";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { blobConfigured, uploadMode, SERVER_UPLOAD_MAX } from "@/lib/blob";
 import { FILE_PREFIX } from "@/lib/validate";
+import { ROLE_HEADER } from "@/lib/auth";
 
 // Only reachable when signed in (see proxy.ts).
 //
@@ -35,12 +36,14 @@ export async function POST(request: Request) {
   }
 
   const ct = request.headers.get("content-type") || "";
+  // The Purchases-only passcode may upload only to Purchases.
+  const purchasesOnly = request.headers.get(ROLE_HEADER) === "purchases";
 
   if (ct.startsWith("multipart/form-data")) {
     try {
       const form = await request.formData();
       const file = form.get("file");
-      const collection = String(form.get("collection") || "misc").replace(/[^a-z]/g, "") || "misc";
+      const collection = purchasesOnly ? "purchases" : String(form.get("collection") || "misc").replace(/[^a-z]/g, "") || "misc";
       if (!(file instanceof File)) return NextResponse.json({ error: "No file received" }, { status: 400 });
       if (file.size > SERVER_UPLOAD_MAX) {
         return NextResponse.json({ error: `${file.name} is too large (max ${Math.floor(SERVER_UPLOAD_MAX / 1024 / 1024)} MB)` }, { status: 413 });
@@ -69,7 +72,7 @@ export async function POST(request: Request) {
       body,
       request,
       onBeforeGenerateToken: async (pathname) => {
-        if (!pathname.startsWith(FILE_PREFIX)) throw new Error("Invalid upload path");
+        if (!pathname.startsWith(purchasesOnly ? `${FILE_PREFIX}purchases/` : FILE_PREFIX)) throw new Error("Invalid upload path");
         return {
           allowedContentTypes: ["image/*", ...ALLOWED],
           maximumSizeInBytes: 25 * 1024 * 1024,

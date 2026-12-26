@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
+import { ROLE_HEADER } from "@/lib/auth";
 import { getSettings, saveSettings, usingMemory } from "@/lib/db";
 import { blobConfigured, uploadMode, SERVER_UPLOAD_MAX } from "@/lib/blob";
 import type { Settings } from "@/lib/schema";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  return NextResponse.json({ settings: await getSettings(), usingMemory, filesEnabled: blobConfigured(), uploadMode: uploadMode(), serverUploadMax: SERVER_UPLOAD_MAX });
+export async function GET(req: Request) {
+  const role = req.headers.get(ROLE_HEADER) === "purchases" ? "purchases" : "full";
+  return NextResponse.json({ settings: await getSettings(), usingMemory, filesEnabled: blobConfigured(), uploadMode: uploadMode(), serverUploadMax: SERVER_UPLOAD_MAX, role });
 }
 
 export async function PUT(req: Request) {

@@ -1,6 +1,7 @@
 import { get } from "@vercel/blob";
 import { blobConfigured } from "@/lib/blob";
 import { FILE_PREFIX } from "@/lib/validate";
+import { ROLE_HEADER } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +9,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const pathname = url.searchParams.get("p") || "";
-  if (!pathname.startsWith(FILE_PREFIX) || pathname.includes("..")) {
+  const purchasesOnly = req.headers.get(ROLE_HEADER) === "purchases";
+  if (!pathname.startsWith(purchasesOnly ? `${FILE_PREFIX}purchases/` : FILE_PREFIX) || pathname.includes("..")) {
     return new Response("Not found", { status: 404 });
   }
   if (!blobConfigured()) return new Response("File storage isn't connected", { status: 500 });
