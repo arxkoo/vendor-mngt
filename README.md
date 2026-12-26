@@ -31,7 +31,8 @@ Each list has search, status filters, column sorting, a running total and **Expo
 3. **Add the database.** In the project, open **Storage → Create Database → Upstash for Redis** (the free plan is plenty), then connect it to this project. Vercel adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` for you.
 4. **Add file storage (for invoices and quotations).** In **Storage → Create Database → Blob**, choose **Private** access and connect it to this project. Vercel adds `BLOB_READ_WRITE_TOKEN` for you. Files are private: they open only through the app, for signed-in people.
 5. **Set the passcode.** Open **Settings → Environment Variables** and add:
-   - `APP_PASSCODE`: the passcode your partners will type
+   - `APP_PASSCODE`: the passcode your partners will type (opens every tab)
+   - `PURCHASES_PASSCODE` (optional): a second passcode that opens only the **Purchases** tab, to view and edit
    - `AUTH_SECRET` (optional, recommended): any long random string
 6. **Redeploy.** Go to **Deployments → ⋯ → Redeploy**.
 7. **Share it.** Send partners the URL (or use **Copy share link** in the sidebar) together with the passcode.
@@ -57,7 +58,7 @@ Without the `KV_*` values, data is kept in memory and lost on restart. Without `
 - Without a Blob store connected, everything else works and the upload box says file storage isn't connected yet.
 
 ## Security notes
-- Everyone with the passcode can view, edit and delete. To remove someone's access, change `APP_PASSCODE` and redeploy. This signs everyone out.
+- Everyone with the main passcode can view, edit and delete everything. The Purchases passcode can view, edit and delete purchases only; other tabs, the Overview, settings and other lists' files are blocked on the server, not just hidden. To remove someone's access, change `APP_PASSCODE` and redeploy. This signs everyone out.
 - The login cookie is httpOnly and lasts 90 days.
 - Pages are marked `noindex`, so search engines won't list them.
 

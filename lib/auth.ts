@@ -1,7 +1,17 @@
-// Shared-passcode auth. The cookie holds an HMAC of a fixed message keyed by
-// AUTH_SECRET (or the passcode itself), so changing the passcode logs everyone out.
+// Shared-passcode auth with two roles:
+//   full      — APP_PASSCODE: every tab
+//   purchases — PURCHASES_PASSCODE: only the Purchases tab (view and edit)
+// The cookie holds "<role>.<HMAC>", keyed by AUTH_SECRET (or the passcodes), and includes
+// that role's passcode, so changing a passcode signs out everyone who used it.
 
 export const COOKIE_NAME = "office_session";
+export const ROLE_HEADER = "x-office-role";
+
+export type Role = "full" | "purchases";
+
+function passcodeFor(role: Role): string {
+  return (role === "full" ? process.env.APP_PASSCODE : process.env.PURCHASES_PASSCODE) || "";
+}
 
 function secret(): string {
   return process.env.AUTH_SECRET || process.env.APP_PASSCODE || "";
@@ -20,9 +30,8 @@ async function hmac(message: string, key: string): Promise<string> {
     .join("");
 }
 
-export async function sessionToken(): Promise<string> {
-  // Includes the passcode so a passcode change invalidates old sessions even when AUTH_SECRET is fixed.
-  return hmac(`office-tracker:${process.env.APP_PASSCODE || ""}`, secret());
+export async function sessionToken(role: Role): Promise<string> {
+  return `${role}.${await hmac(`office-tracker:${role}:${passcodeFor(role)}`, secret())}`;
 }
 
 function safeEqual(a: string, b: string): boolean {
@@ -32,13 +41,31 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function isValidSession(value: string | undefined): Promise<boolean> {
-  if (!authConfigured()) return true; // no passcode set → open (local dev)
-  if (!value) return false;
-  return safeEqual(value, await sessionToken());
+/** The role a session cookie grants, or null if it isn't valid. */
+export async function sessionRole(value: string | undefined): Promise<Role | null> {
+  if (!authConfigured()) return "full"; // no passcode set → open (local dev)
+  if (!value) return null;
+  const role = value.split(".")[0];
+  if (role !== "full" && role !== "purchases") return null;
+  if (!passcodeFor(role)) return null; // that passcode was removed
+  return safeEqual(value, await sessionToken(role)) ? role : null;
 }
 
-export function checkPasscode(input: string): boolean {
-  const expected = process.env.APP_PASSCODE || "";
-  return !!expected && safeEqual(input, expected);
+/** Which role a typed passcode unlocks, if any. */
+export function roleForPasscode(input: string): Role | null {
+  if (!input) return null;
+  const full = process.env.APP_PASSCODE || "";
+  const purchases = process.env.PURCHASES_PASSCODE || "";
+  if (full && safeEqual(input, full)) return "full";
+  if (purchases && safeEqual(input, purchases)) return "purchases";
+  return null;
+}
+
+/** API paths the purchases-only role may call. */
+export function purchasesMayAccess(pathname: string, method: string): boolean {
+  if (pathname === "/" || pathname === "/api/logout") return true;
+  if (pathname === "/api/data/purchases" || pathname.startsWith("/api/data/purchases/")) return true;
+  if (pathname === "/api/upload" || pathname === "/api/file") return true; // limited to purchase files in the routes
+  if (pathname === "/api/settings") return method === "GET";
+  return false;
 }
